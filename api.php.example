@@ -1,0 +1,64 @@
+<?php
+/**
+ * PHP Proxy for n8n Webhook
+ * This file acts as a server-side proxy to hide the API key from the frontend
+ */
+
+// Security: Block direct browser access (prevent viewing data by navigating to api.php)
+// Allow requests that come from fetch/AJAX (have Origin header or Accept: application/json)
+$hasOrigin = !empty($_SERVER['HTTP_ORIGIN']);
+$hasJsonAccept = isset($_SERVER['HTTP_ACCEPT']) && strpos($_SERVER['HTTP_ACCEPT'], 'application/json') !== false;
+$hasReferer = !empty($_SERVER['HTTP_REFERER']);
+
+// Block if it's a direct browser navigation (no Origin, no JSON Accept header, no Referer)
+if (!$hasOrigin && !$hasJsonAccept && !$hasReferer) {
+    http_response_code(403);
+    header('Content-Type: application/json');
+    echo json_encode([
+        'error' => true,
+        'message' => 'Direct access not allowed. This endpoint must be called from the application.'
+    ]);
+    exit;
+}
+
+header('Content-Type: application/json');
+header('Access-Control-Allow-Origin: *'); // Adjust this to your domain for better security
+
+// API Configuration
+$webhookUrl = 'https://n8n.xyz.com/webhook/xyz-my-webhook-id';
+$apiKey = 'my-secret-key';
+
+// Initialize cURL
+$ch = curl_init($webhookUrl);
+
+// Set cURL options
+curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_HTTPHEADER => [
+        'x-api-key: ' . $apiKey
+    ],
+    CURLOPT_TIMEOUT => 30,
+    CURLOPT_FOLLOWLOCATION => true
+]);
+
+// Execute request
+$response = curl_exec($ch);
+$httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+$error = curl_error($ch);
+
+// Handle errors
+if ($error) {
+    http_response_code(500);
+    echo json_encode([
+        'error' => true,
+        'message' => 'Request failed: ' . $error
+    ]);
+    exit;
+}
+
+// Forward the HTTP status code
+http_response_code($httpCode);
+
+// Return the response
+echo $response;
+?>
